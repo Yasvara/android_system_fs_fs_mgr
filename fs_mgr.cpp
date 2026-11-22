@@ -224,7 +224,7 @@ static bool should_set_no_kernel_check() {
 }
 
 static void check_fs(const std::string& blk_device, const std::string& fs_type,
-                     const std::string& target, int* fs_stat) {
+                     const std::string& target, int* fs_stat, bool fs_compress = false) {
     int status;
     int ret;
     long tmpmnt_flags = MS_NOATIME | MS_NOEXEC | MS_NOSUID;
@@ -347,6 +347,11 @@ static void check_fs(const std::string& blk_device, const std::string& fs_type,
             if (should_set_no_kernel_check()) {
                 // disable periodic full scans on kernel version changes
                 f2fs_fsck_argv.push_back("--no-kernel-check");
+            }
+            if (fs_compress && target == "/data") {
+                // In-place idempotent enable of F2FS_FEATURE_COMPRESSION (Padat).
+                f2fs_fsck_argv.push_back("-O");
+                f2fs_fsck_argv.push_back("compression");
             }
             f2fs_fsck_argv.push_back(blk_device.c_str());
             LINFO << "Running " << android::base::Join(f2fs_fsck_argv, " ");
@@ -846,7 +851,8 @@ static int prepare_fs_for_mount(const std::string& blk_device, const FstabEntry&
 
     if (check_if_preventative_fsck_needed(entry) || entry.fs_mgr_flags.check ||
         (fs_stat & (FS_STAT_UNCLEAN_SHUTDOWN | FS_STAT_QUOTA_ENABLED))) {
-        check_fs(blk_device, entry.fs_type, mount_point, &fs_stat);
+        check_fs(blk_device, entry.fs_type, mount_point, &fs_stat,
+                 entry.fs_mgr_flags.fs_compress);
     }
 
     if (is_extfs(entry.fs_type) &&
@@ -1085,7 +1091,8 @@ static bool mount_with_alternatives(Fstab& fstab, int start_idx, bool interrupte
                     mount_errno = errno;
                 }
                 // retry after fsck
-                check_fs(fstab[i].blk_device, fstab[i].fs_type, fstab[i].mount_point, &fs_stat);
+                check_fs(fstab[i].blk_device, fstab[i].fs_type, fstab[i].mount_point, &fs_stat,
+                         fstab[i].fs_mgr_flags.fs_compress);
             }
         }
         log_fs_stat(fstab[i].blk_device, fs_stat);
@@ -1989,7 +1996,8 @@ int fs_mgr_do_mount(Fstab* fstab, const std::string& n_name, const std::string& 
                        << " with fstype " << fstab_entry.fs_type;
                 fs_stat |= FS_STAT_FULL_MOUNT_FAILED;
                 // try again after fsck
-                check_fs(n_blk_device, fstab_entry.fs_type, mount_point, &fs_stat);
+                check_fs(n_blk_device, fstab_entry.fs_type, mount_point, &fs_stat,
+                         fstab_entry.fs_mgr_flags.fs_compress);
             }
         }
         log_fs_stat(fstab_entry.blk_device, fs_stat);
