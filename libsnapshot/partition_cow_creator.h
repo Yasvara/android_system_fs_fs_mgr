@@ -57,7 +57,7 @@ struct PartitionCowCreator {
     // process.
     std::vector<ChromeOSExtent> extra_extents = {};
     // True if snapuserd COWs are enabled.
-    bool using_snapuserd = false;
+    bool using_snapuserd = true;
     std::string compression_algorithm;
     uint64_t compression_factor;
     uint32_t read_ahead_size;

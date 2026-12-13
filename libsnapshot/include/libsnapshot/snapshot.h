@@ -215,7 +215,7 @@ class ISnapshotManager {
             const android::fs_mgr::CreateLogicalPartitionParams& params,
             std::optional<uint64_t> label = {}) = 0;
 
-    // Unmap a snapshot device or CowWriter that was previously opened with MapUpdateSnapshot,
+    // Unmap a snapshot device or CowWriter that was previously opened with
     // OpenSnapshotWriter. All outstanding open descriptors, writers, or
     // readers must be deleted before this is called.
     virtual bool UnmapUpdateSnapshot(const std::string& target_partition_name) = 0;
@@ -297,6 +297,7 @@ class ISnapshotManager {
     // Interact with the merge_stats file.
     virtual SnapshotMergeReport ReadMergeReport() = 0;
     virtual bool WriteMergeReport(const SnapshotMergeReport& report) = 0;
+    virtual bool DeleteMergeReport() = 0;
 };
 
 class SnapshotManager final : public ISnapshotManager {
@@ -330,6 +331,7 @@ class SnapshotManager final : public ISnapshotManager {
 
     // Helper function for second stage init to restorecon on the rollback indicator.
     static std::string GetGlobalRollbackIndicatorPath();
+    static std::string GetGlobalMergeReportFilePath();
 
     // Populate |snapuserd_argv| with the necessary arguments to restart snapuserd
     // after loading selinux policy.
@@ -381,6 +383,7 @@ class SnapshotManager final : public ISnapshotManager {
     bool IsCancelUpdateSafe() override;
     SnapshotMergeReport ReadMergeReport() override;
     bool WriteMergeReport(const SnapshotMergeReport& report) override;
+    bool DeleteMergeReport() override;
 
     // We can't use WaitForFile during first-stage init, because ueventd is not
     // running and therefore will not automatically create symlinks. Instead,
@@ -390,9 +393,8 @@ class SnapshotManager final : public ISnapshotManager {
         uevent_regen_callback_ = callback;
     }
 
-    // If true, compression is enabled for this update. This is used by
-    // first-stage to decide whether to launch snapuserd.
-    bool IsSnapuserdRequired();
+    // Returns true if snapshots are active (an update is in progress).
+    bool AreSnapshotsActive();
 
     // This is primarily invoked during device reboot after an OTA update.
     //
@@ -517,6 +519,7 @@ class SnapshotManager final : public ISnapshotManager {
     // |name| should be the base partition name (e.g. "system_a"). Create the
     // backing COW image using the size previously passed to CreateSnapshot().
     Return CreateCowImage(LockedFile* lock, const std::string& name);
+    Return CreateCowImageWithTimeout(LockedFile* lock, const std::string& name);
 
     // Map a snapshot device that was previously created with CreateSnapshot.
     // If a merge was previously initiated, the device-mapper table will have a
@@ -881,6 +884,9 @@ class SnapshotManager final : public ISnapshotManager {
 
     // Get number of threads to perform post OTA boot verification
     uint32_t GetUpdateWorkerCount(LockedFile* lock);
+
+    // Get the worker thread priority
+    int32_t GetUpdateWorkerThreadPriority(LockedFile* lock);
 
     // Get the verification block size
     uint32_t GetVerificationBlockSize(LockedFile* lock);

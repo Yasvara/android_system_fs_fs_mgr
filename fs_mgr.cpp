@@ -253,14 +253,7 @@ static void check_fs(const std::string& blk_device, const std::string& fs_type,
 
     Timer t;
     /* Check for the types of filesystems we know how to check */
-    if (fs_type == "vfat") {
-        const char* vfat_fsck_argv[] = {"/system/bin/fsck_msdos", "-y", blk_device.c_str()};
-        ret = logwrap_fork_execvp(ARRAY_SIZE(vfat_fsck_argv), vfat_fsck_argv, &status,
-                false, LOG_KLOG | LOG_FILE, false, FSCK_LOG_FILE);
-        if (ret < 0)
-            LERROR << "Failed running '/system/bin/fsck_msdos' on '" <<  blk_device.c_str()
-                    << "' - " << ret;
-    } else if (is_extfs(fs_type)) {
+    if (is_extfs(fs_type)) {
         /*
          * First try to mount and unmount the filesystem.  We do this because
          * the kernel is more efficient than e2fsck in running the journal and
@@ -1562,9 +1555,6 @@ int fs_mgr_mount_all(Fstab* fstab, int mount_mode) {
     int encryptable = FS_MGR_MNTALL_DEV_NOT_ENCRYPTABLE;
     int error_count = 0;
     CheckpointManager checkpoint_manager;
-    char propbuf[PROPERTY_VALUE_MAX];
-    char propbuf_buid_type[PROPERTY_VALUE_MAX];
-    bool is_ffbm = false;
     AvbUniquePtr avb_handle(nullptr);
     bool wiped = false;
     bool userdata_mounted = false;
@@ -1572,12 +1562,6 @@ int fs_mgr_mount_all(Fstab* fstab, int mount_mode) {
     if (fstab->empty()) {
         return FS_MGR_MNTALL_FAIL;
     }
-    /**get boot mode*/
-    property_get("ro.bootmode", propbuf, "");
-    property_get("ro.build.type", propbuf_buid_type, "");
-    if (((strncmp(propbuf, "ffbm-00", 7) == 0) || (strncmp(propbuf, "ffbm-01", 7) == 0)) &&
-       ((strncmp(propbuf_buid_type, "eng", 3) == 0) || (strncmp(propbuf_buid_type, "userdebug", 9) == 0)))
-        is_ffbm = true;
 
 #ifndef MICRODROID
     bool scratch_can_be_mounted = true;
@@ -1587,11 +1571,6 @@ int fs_mgr_mount_all(Fstab* fstab, int mount_mode) {
     // where top_idx is 0. It will give SIGABRT
     for (int i = 0; i < static_cast<int>(fstab->size()); i++) {
         auto& current_entry = (*fstab)[i];
-
-        /* Skip userdata partition in ffbm mode */
-        if (is_ffbm && !strcmp(current_entry.mount_point.c_str(), "/data")){
-            continue;
-        }
 
         // If a filesystem should have been mounted in the first stage, we
         // ignore it here. With one exception, if the filesystem is
@@ -2114,7 +2093,7 @@ static bool PrepareZramBackingDevice(off64_t size) {
 
     ConfigureIoScheduler(loop_device);
 
-    if (auto ret = ConfigureQueueDepth(loop_device, "/"); !ret.ok()) {
+    if (auto ret = ConfigureQueueDepth(loop_device, "/"); !ret.has_value()) {
         LOG(DEBUG) << "Failed to config queue depth: " << ret.error().message();
     }
 
